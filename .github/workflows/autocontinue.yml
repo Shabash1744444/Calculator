@@ -2,7 +2,7 @@ name: AutoContinue APK
 on:
   push:
     branches: [autocontinue-build]
-    paths: ['AutoContinue/**']
+    paths: ['AutoContinue/**', '.github/workflows/autocontinue.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,13 +18,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Verify Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          echo "SDK: $SDK"
+          if [ ! -f "$SDK/platforms/android-35/android.jar" ] || [ ! -d "$SDK/build-tools/35.0.0" ]; then
+            MANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)"
+            test -n "$MANAGER"
+            "$MANAGER" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$SDK/platforms/android-35/android.jar"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug --no-daemon
+      - run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Prepare APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk AutoContinue.apk
       - uses: actions/upload-artifact@v4
         with:
           name: AutoContinue-debug
-          path: AutoContinue/app/build/outputs/apk/debug/app-debug.apk
+          path: AutoContinue/AutoContinue.apk
+          if-no-files-found: error
